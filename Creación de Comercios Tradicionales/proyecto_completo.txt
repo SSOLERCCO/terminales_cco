@@ -1,0 +1,379 @@
+==================================================
+FILE: src/main/java/config/EnvironmentConfig.java
+==================================================
+package config;
+
+import io.github.cdimascio.dotenv.Dotenv;
+
+/** Administra las variables de configuración del proyecto almacenadas en el archivo .env. */
+public final class EnvironmentConfig {
+    private static final Dotenv DOTENV = Dotenv.configure()
+            .ignoreIfMissing()
+            .load();
+
+    private EnvironmentConfig() {
+        // Evita que esta clase sea instanciada.
+    }
+    /** Obtiene el valor de una variable configurada en el archivo .env.*/
+    public static String get(String variableName) {
+        String value = DOTENV.get(variableName);
+
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException(
+                    "La variable obligatoria '" + variableName
+                            + "' no está configurada en el archivo .env."
+            );
+        }
+
+        return value;
+    }
+}
+
+
+
+==================================================
+FILE: src/main/java/interactions/soap/SendSoapRequest.java
+==================================================
+package interactions.soap;
+
+import config.EnvironmentConfig;
+import io.restassured.config.HttpClientConfig;
+import io.restassured.config.RestAssuredConfig;
+import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
+import net.serenitybdd.rest.SerenityRest;
+import net.serenitybdd.screenplay.Actor;
+import net.serenitybdd.screenplay.Interaction;
+import utils.soap.SoapRequestBuilder;
+
+import static net.serenitybdd.screenplay.Tasks.instrumented;
+
+/**
+ * Envía la solicitud de afiliación al servicio SOAP.
+ */
+public class SendSoapRequest implements Interaction {
+
+    private static final int TIMEOUT_MILLISECONDS = 15_000;
+
+    public static final String SOAP_RESPONSE =
+            "SOAP_AFILIAR_COMERCIO_RESPONSE";
+
+    public static SendSoapRequest toAfiliarComercio() {
+        return instrumented(SendSoapRequest.class);
+    }
+
+    @Override
+    public <T extends Actor> void performAs(T actor) {
+
+        String serviceUrl =
+                EnvironmentConfig.get("SOAP_AFILIAR_COMERCIO_URL");
+
+        String soapAction =
+                EnvironmentConfig.get("SOAP_AFILIAR_COMERCIO_ACTION");
+
+        boolean ignoreHttpsErrors = Boolean.parseBoolean(
+                EnvironmentConfig.get("SOAP_IGNORE_HTTPS_ERRORS")
+        );
+
+        String requestBody = SoapRequestBuilder.build();
+
+        RestAssuredConfig timeoutConfig = RestAssuredConfig.config()
+                .httpClient(
+                        HttpClientConfig.httpClientConfig()
+                                .setParam(
+                                        "http.connection.timeout",
+                                        TIMEOUT_MILLISECONDS
+                                )
+                                .setParam(
+                                        "http.socket.timeout",
+                                        TIMEOUT_MILLISECONDS
+                                )
+                                .setParam(
+                                        "http.connection-manager.timeout",
+                                        (long) TIMEOUT_MILLISECONDS
+                                )
+                );
+
+        RequestSpecification request = SerenityRest.given()
+                .config(timeoutConfig)
+                .contentType("text/xml; charset=UTF-8")
+                .header("SOAPAction", soapAction)
+                .body(requestBody);
+
+        if (ignoreHttpsErrors) {
+            request.relaxedHTTPSValidation();
+        }
+
+        Response response = request.post(serviceUrl);
+
+        actor.remember(SOAP_RESPONSE, response);
+    }
+}
+==================================================
+FILE: src/main/java/utils/soap/SoapRequestBuilder.java
+==================================================
+package utils.soap;
+
+import config.EnvironmentConfig;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+
+/**
+ * Lee y prepara la plantilla XML de la solicitud SOAP.
+ */
+public final class SoapRequestBuilder {
+
+    private static final String TEMPLATE_PATH =
+            "bodies/soap/afiliar-comercio-request.xml";
+
+    private SoapRequestBuilder() {
+    }
+
+    public static String build() {
+        String template = readTemplate();
+
+        String currentDate = OffsetDateTime.now()
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ"));
+
+        String uniqueCode = String.format(
+                "%08d",
+                java.time.Instant.now().getEpochSecond() % 100_000_000L
+        );
+
+        String comercioIdentificacion = "9" + uniqueCode + "1";
+        String bancoCuenta = "11" + uniqueCode;
+        String representanteIdentificacion = "52" + uniqueCode;
+
+        String requestBody = template
+                .replace("${SOLICITUD_RADICADO}", uniqueCode)
+                .replace("${COMERCIO_CODIGO_UNICO}", uniqueCode)
+                .replace("${COMERCIO_IDENTIFICACION}", comercioIdentificacion)
+                .replace("${BANCO_CUENTA}", bancoCuenta)
+                .replace("${REPRESENTANTE_IDENTIFICACION}", representanteIdentificacion)
+                .replace("${SOLICITUD_FECHA_REGISTRO_CU}", currentDate)
+                .replace(
+                        "${SOAP_AFILIAR_COMERCIO_USUARIO}",
+                        EnvironmentConfig.get("SOAP_AFILIAR_COMERCIO_USUARIO")
+                )
+                .replace(
+                        "${SOAP_AFILIAR_COMERCIO_TOKEN}",
+                        EnvironmentConfig.get("SOAP_AFILIAR_COMERCIO_TOKEN")
+                );
+
+        if (requestBody.contains("${")) {
+            throw new IllegalStateException(
+                    "La solicitud SOAP contiene variables pendientes por reemplazar."
+            );
+        }
+
+        return requestBody;
+    }
+    private static String readTemplate() {
+        try (InputStream inputStream =
+                     SoapRequestBuilder.class.getClassLoader()
+                             .getResourceAsStream(TEMPLATE_PATH)) {
+
+            if (inputStream == null) {
+                throw new IllegalStateException(
+                        "No se encontró la plantilla SOAP: " + TEMPLATE_PATH
+                );
+            }
+
+            return new String(
+                    inputStream.readAllBytes(),
+                    StandardCharsets.UTF_8
+            );
+
+        } catch (IOException exception) {
+            throw new IllegalStateException(
+                    "No fue posible leer la plantilla SOAP.",
+                    exception
+            );
+        }
+    }
+}
+==================================================
+FILE: src/test/java/tests/soap/AfiliarComercioConnectionTest.java
+==================================================
+package tests.soap;
+
+import io.restassured.response.Response;
+import net.serenitybdd.screenplay.Actor;
+import org.junit.Test;
+
+import static interactions.soap.SendSoapRequest.SOAP_RESPONSE;
+import static interactions.soap.SendSoapRequest.toAfiliarComercio;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * Comprueba la conexión y la respuesta del servicio SOAP AfiliarComercio.
+ */
+public class AfiliarComercioConnectionTest {
+
+    @Test
+    public void shouldConnectToAfiliarComercioService() {
+
+        Actor automation = Actor.named("Automatización");
+
+        automation.attemptsTo(
+                toAfiliarComercio()
+        );
+
+        Response response = automation.recall(SOAP_RESPONSE);
+
+        assertNotNull(
+                "El servicio SOAP no devolvió una respuesta.",
+                response
+        );
+
+        assertEquals(
+                "El servicio SOAP respondió con un código HTTP inesperado.",
+                200,
+                response.statusCode()
+        );
+
+        String responseBody = response.asString();
+
+        assertTrue(
+                "La respuesta no contiene el campo respuestaCodigo.",
+                responseBody.contains("respuestaCodigo")
+        );
+
+        assertTrue(
+                "La respuesta no indica que la solicitud fue procesada correctamente.",
+                responseBody.contains("true")
+        );
+
+        assertTrue(
+                "La respuesta no contiene la descripción esperada.",
+                responseBody.contains("La solicitud será procesada en batch")
+        );
+    }
+}
+==================================================
+FILE: src/test/resources/bodies/info-base.json
+==================================================
+
+==================================================
+FILE: src/test/resources/bodies/payment-base.json
+==================================================
+
+==================================================
+FILE: src/test/resources/bodies/soap/afiliar-comercio-request.xml
+==================================================
+<soapenv:Envelope
+        xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+        xmlns:afil="http://ADE/AfiliarComercio.tws"
+        xmlns:sch="http://lombardi.ibm.com/schema/">
+    <soapenv:Header />
+    <soapenv:Body>
+        <afil:afiliarComercio>
+            <afil:solicitudRadicado>${SOLICITUD_RADICADO}</afil:solicitudRadicado>
+            <afil:comercioCodigoUnico>${COMERCIO_CODIGO_UNICO}</afil:comercioCodigoUnico>
+            <afil:comercioIdentificacion>${COMERCIO_IDENTIFICACION}</afil:comercioIdentificacion>
+            <afil:bancoCuenta>${BANCO_CUENTA}</afil:bancoCuenta>
+            <afil:repreLegaldentificacion>${REPRESENTANTE_IDENTIFICACION}</afil:repreLegaldentificacion>
+            <afil:comercioMCC>5812</afil:comercioMCC>
+            <afil:bancoCodigo>51</afil:bancoCodigo>
+            <afil:comercioTipoVenta>A</afil:comercioTipoVenta>
+
+            <afil:comercioListaMovimiento>
+                <afil:item>Credibanco</afil:item>
+                <afil:item>Redeban</afil:item>
+                <afil:item>Manual</afil:item>
+                <afil:item>Pago Automatico</afil:item>
+
+                <!--<afil:item>Servicios Publicos</afil:item>-->
+                <!--<afil:item>Aerolineas</afil:item> Se activa solamente para comercios MCC 4722-->
+
+            </afil:comercioListaMovimiento>
+            <afil:relacionCodigoUnico>0</afil:relacionCodigoUnico>
+            <afil:relacionTipo>0</afil:relacionTipo>
+
+            <afil:codigoPostal>110111</afil:codigoPostal>
+            <afil:procesarLinea>SI</afil:procesarLinea>
+            <afil:comercioCorresCodigoCiudad>11001</afil:comercioCorresCodigoCiudad>
+            <afil:repreLegalCodigoCiudad>11001</afil:repreLegalCodigoCiudad>
+            <afil:comercioCodigoCiudad>11001</afil:comercioCodigoCiudad>
+            <afil:repreLegalDireccion>CL 23 09 26 RL</afil:repreLegalDireccion>
+            <afil:comercioCorresDireccion>CL 23 09 26 CORRESP</afil:comercioCorresDireccion>
+            <afil:comercioDireccion>CL 23 09 26 LOCAL</afil:comercioDireccion>
+            <afil:comercioNombre>RESTAURANTE CRIOLLO</afil:comercioNombre>
+            <afil:comercioRazonSocial>RESTAURANTE CRIOLLO SAS</afil:comercioRazonSocial>
+            <afil:repreLegalNombre>SARA HERNANDEZ RPL</afil:repreLegalNombre>
+            <afil:comercioMail>sandra.soler@credibanco.com</afil:comercioMail>
+            <afil:comercioCorresTelefono>3346615431</afil:comercioCorresTelefono>
+            <afil:repreLegalTelefono>3346615432</afil:repreLegalTelefono>
+            <afil:comercioTelefono>3346615433</afil:comercioTelefono>
+
+            <afil:comercioIdentificacionTipo>1</afil:comercioIdentificacionTipo>
+            <afil:bancoSucursalCuenta>1</afil:bancoSucursalCuenta>
+            <afil:bancoTipoCuenta>1</afil:bancoTipoCuenta>
+            <afil:comercioCodigoRETFTE>2</afil:comercioCodigoRETFTE>
+            <afil:comercioCodigoModalidad>2</afil:comercioCodigoModalidad>
+            <afil:solicitudTerminaliza>2</afil:solicitudTerminaliza>
+            <afil:comercioTelefonoAux />
+            <afil:comercioTipo>1</afil:comercioTipo>
+            <afil:comercioTipoSociedad>3</afil:comercioTipoSociedad>
+            <afil:comercioPorcentajeRETFTE>0.0</afil:comercioPorcentajeRETFTE>
+            <afil:comercioPorcentajeRETICA>315</afil:comercioPorcentajeRETICA>
+            <afil:comercioPorcentajeRETIVA>0.0</afil:comercioPorcentajeRETIVA>
+            <afil:solicitudFechaRegistroCU>${SOLICITUD_FECHA_REGISTRO_CU}</afil:solicitudFechaRegistroCU>
+            <afil:solicitudUsuario>${SOAP_AFILIAR_COMERCIO_USUARIO}</afil:solicitudUsuario>
+            <afil:solicitudToken>${SOAP_AFILIAR_COMERCIO_TOKEN}</afil:solicitudToken>
+            <afil:comercioListaFranquicia>
+                <sch:item>
+                    <sch:name>MASTERCARD</sch:name>
+                    <sch:value>EA</sch:value>
+                </sch:item>
+
+                <sch:item>
+                    <sch:name>VISA</sch:name>
+                    <sch:value>DA</sch:value>
+                </sch:item>
+
+
+                <sch:item>
+                    <sch:name>AMEX</sch:name>
+                    <sch:value>AA</sch:value>
+                </sch:item>
+
+
+                <sch:item>
+                    <sch:name>UPI</sch:name>
+                    <sch:value>FA</sch:value>
+                </sch:item>
+            </afil:comercioListaFranquicia>
+            <afil:bancoListaComision>
+                <sch:item>
+                    <sch:name>visaDB</sch:name>
+                    <sch:value>4.14</sch:value>
+                </sch:item>
+            </afil:bancoListaComision>
+            <afil:solicitudListaParametros>
+                <sch:item>
+                    <sch:name>QR</sch:name>
+                    <sch:value>No</sch:value>
+                </sch:item>
+                <sch:item>
+                    <sch:name>LLAMADA</sch:name>
+                    <sch:value>No</sch:value>
+                </sch:item>
+                <sch:item>
+                    <sch:name>ORIGEN</sch:name>
+                    <sch:value>PRP</sch:value>
+                </sch:item>
+                <sch:item>
+                    <sch:name>SMS</sch:name>
+                    <sch:value>No</sch:value>
+                </sch:item>
+            </afil:solicitudListaParametros>
+        </afil:afiliarComercio>
+    </soapenv:Body>
+</soapenv:Envelope>

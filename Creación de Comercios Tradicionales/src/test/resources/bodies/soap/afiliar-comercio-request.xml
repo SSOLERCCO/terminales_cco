@@ -1,0 +1,110 @@
+<soapenv:Envelope
+        xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+        xmlns:afil="http://ADE/AfiliarComercio.tws"
+        xmlns:sch="http://lombardi.ibm.com/schema/">
+    <soapenv:Header />
+    <soapenv:Body>
+        <afil:afiliarComercio>
+            <afil:solicitudRadicado>${SOLICITUD_RADICADO}</afil:solicitudRadicado>
+            <afil:comercioCodigoUnico>${COMERCIO_CODIGO_UNICO}</afil:comercioCodigoUnico>
+            <afil:comercioIdentificacion>${COMERCIO_IDENTIFICACION}</afil:comercioIdentificacion>
+            <afil:bancoCuenta>${BANCO_CUENTA}</afil:bancoCuenta>
+            <afil:repreLegaldentificacion>${REPRESENTANTE_IDENTIFICACION}</afil:repreLegaldentificacion>
+            <afil:comercioMCC>5812</afil:comercioMCC>
+            <afil:bancoCodigo>51</afil:bancoCodigo>
+            <afil:comercioTipoVenta>A</afil:comercioTipoVenta>
+
+            <afil:comercioListaMovimiento>
+                <afil:item>Credibanco</afil:item>
+                <afil:item>Redeban</afil:item>
+                <afil:item>Manual</afil:item>
+                <afil:item>Pago Automatico</afil:item>
+
+                <!--<afil:item>Servicios Publicos</afil:item>-->
+                <!--<afil:item>Aerolineas</afil:item> Se activa solamente para comercios MCC 4722-->
+
+            </afil:comercioListaMovimiento>
+            <afil:relacionCodigoUnico>0</afil:relacionCodigoUnico>
+            <afil:relacionTipo>0</afil:relacionTipo>
+
+            <afil:codigoPostal>110111</afil:codigoPostal>
+            <afil:procesarLinea>SI</afil:procesarLinea>
+            <afil:comercioCorresCodigoCiudad>11001</afil:comercioCorresCodigoCiudad>
+            <afil:repreLegalCodigoCiudad>11001</afil:repreLegalCodigoCiudad>
+            <afil:comercioCodigoCiudad>11001</afil:comercioCodigoCiudad>
+            <afil:repreLegalDireccion>CL 23 09 26 RL</afil:repreLegalDireccion>
+            <afil:comercioCorresDireccion>CL 23 09 26 CORRESP</afil:comercioCorresDireccion>
+            <afil:comercioDireccion>CL 23 09 26 LOCAL</afil:comercioDireccion>
+            <afil:comercioNombre>RESTAURANTE CRIOLLO</afil:comercioNombre>
+            <afil:comercioRazonSocial>RESTAURANTE CRIOLLO SAS</afil:comercioRazonSocial>
+            <afil:repreLegalNombre>SARA HERNANDEZ RPL</afil:repreLegalNombre>
+            <afil:comercioMail>sandra.soler@credibanco.com</afil:comercioMail>
+            <afil:comercioCorresTelefono>3346615431</afil:comercioCorresTelefono>
+            <afil:repreLegalTelefono>3346615432</afil:repreLegalTelefono>
+            <afil:comercioTelefono>3346615433</afil:comercioTelefono>
+
+            <afil:comercioIdentificacionTipo>1</afil:comercioIdentificacionTipo>
+            <afil:bancoSucursalCuenta>1</afil:bancoSucursalCuenta>
+            <afil:bancoTipoCuenta>1</afil:bancoTipoCuenta>
+            <afil:comercioCodigoRETFTE>2</afil:comercioCodigoRETFTE>
+            <afil:comercioCodigoModalidad>2</afil:comercioCodigoModalidad>
+            <afil:solicitudTerminaliza>2</afil:solicitudTerminaliza>
+            <afil:comercioTelefonoAux />
+            <afil:comercioTipo>1</afil:comercioTipo>
+            <afil:comercioTipoSociedad>3</afil:comercioTipoSociedad>
+            <afil:comercioPorcentajeRETFTE>0.0</afil:comercioPorcentajeRETFTE>
+            <afil:comercioPorcentajeRETICA>315</afil:comercioPorcentajeRETICA>
+            <afil:comercioPorcentajeRETIVA>0.0</afil:comercioPorcentajeRETIVA>
+            <afil:solicitudFechaRegistroCU>${SOLICITUD_FECHA_REGISTRO_CU}</afil:solicitudFechaRegistroCU>
+            <afil:solicitudUsuario>${SOAP_AFILIAR_COMERCIO_USUARIO}</afil:solicitudUsuario>
+            <afil:solicitudToken>${SOAP_AFILIAR_COMERCIO_TOKEN}</afil:solicitudToken>
+            <afil:comercioListaFranquicia>
+                <sch:item>
+                    <sch:name>MASTERCARD</sch:name>
+                    <sch:value>EA</sch:value>
+                </sch:item>
+
+                <sch:item>
+                    <sch:name>VISA</sch:name>
+                    <sch:value>DA</sch:value>
+                </sch:item>
+
+
+                <sch:item>
+                    <sch:name>AMEX</sch:name>
+                    <sch:value>AA</sch:value>
+                </sch:item>
+
+
+                <sch:item>
+                    <sch:name>UPI</sch:name>
+                    <sch:value>FA</sch:value>
+                </sch:item>
+            </afil:comercioListaFranquicia>
+            <afil:bancoListaComision>
+                <sch:item>
+                    <sch:name>visaDB</sch:name>
+                    <sch:value>4.14</sch:value>
+                </sch:item>
+            </afil:bancoListaComision>
+            <afil:solicitudListaParametros>
+                <sch:item>
+                    <sch:name>QR</sch:name>
+                    <sch:value>No</sch:value>
+                </sch:item>
+                <sch:item>
+                    <sch:name>LLAMADA</sch:name>
+                    <sch:value>No</sch:value>
+                </sch:item>
+                <sch:item>
+                    <sch:name>ORIGEN</sch:name>
+                    <sch:value>PRP</sch:value>
+                </sch:item>
+                <sch:item>
+                    <sch:name>SMS</sch:name>
+                    <sch:value>No</sch:value>
+                </sch:item>
+            </afil:solicitudListaParametros>
+        </afil:afiliarComercio>
+    </soapenv:Body>
+</soapenv:Envelope>
